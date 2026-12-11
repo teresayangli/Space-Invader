@@ -1,0 +1,255 @@
+<!DOCTYPE html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<title>Space Invader</title>
+<meta name="claude:search" content="A playable retro arcade shooter in the style of Space Invaders. Move a cannon, shoot rows of descending aliens, hide behind crumbling bunkers and hit the bonus saucer. Shown as an orange arcade cabinet on a painted moonscape, with keyboard and touch controls.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+/* VOICE occasion: a game
+   IDEA a 1970s arcade cabinet, white sprites tinted by strips of coloured cellophane on the glass
+   PICTURE the screen itself, mid-invasion, in an orange cabinet on a painted moon
+   COLOUR violet night, orange cabinet, pale yellow lettering; pink, yellow, cyan and green gels
+   TYPE Impact marquee + Trebuchet
+   LAYOUT one screen: marquee, score, glass, control deck; same on a phone, edge to edge */
+:root{color-scheme:dark;--night:#2b1450;--cab:#f0642a;--dark:#8f2a12;--pale:#fff0b3;--glass:#000}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--night);color:var(--pale);font:16px/1.4 "Trebuchet MS",Verdana,sans-serif;overflow:hidden}
+.scene{position:fixed;inset:0;width:100%;height:100%}
+.cab{position:relative;height:100%;width:min(100%,calc(82vh + 20px),760px);margin:auto;padding:10px 16px 14px;display:flex;flex-direction:column;gap:8px;background:linear-gradient(90deg,var(--dark) 0 6px,#ff8a4c 6px 9px,var(--cab) 9px calc(100% - 9px),#c9481a calc(100% - 9px) calc(100% - 6px),var(--dark) calc(100% - 6px))}
+header{display:flex;align-items:center;justify-content:space-between;gap:12px}
+h1{margin:0;font:400 clamp(28px,6vh,48px)/1.05 Impact,"Arial Black",sans-serif;color:var(--pale);text-shadow:0 3px 0 var(--dark)}
+button{font:700 16px/1 "Trebuchet MS",Verdana,sans-serif;min-height:44px;border:0;border-radius:8px;cursor:pointer;color:var(--pale);background:var(--dark);touch-action:none;user-select:none;-webkit-user-select:none}
+button:hover{background:#a5371b}
+button:focus-visible{outline:3px solid #fff;outline-offset:2px}
+button:active{transform:translateY(2px)}
+.opts{display:flex;gap:8px}.opts button{padding:0 12px}
+.stage{flex:1;min-height:0;container-type:size;display:grid;place-items:center;background:var(--glass);border-radius:14px;border:5px solid #55170b}
+.tube{position:relative;width:min(100cqw,calc(100cqh*224/248));aspect-ratio:224/248}
+canvas{position:absolute;inset:0;width:100%;height:100%;image-rendering:pixelated}
+.hud{position:absolute;inset:0 0 auto;display:flex;justify-content:space-between;padding:1.5% 4%;font-size:clamp(13px,4cqw,20px);font-weight:700;font-variant-numeric:tabular-nums;pointer-events:none}
+.life{position:absolute;bottom:.3%;left:4%;font-size:clamp(13px,3.4cqw,17px);font-weight:700;color:#7dff9b;line-height:1}
+#msg{position:absolute;inset:46% 6% auto;text-align:center;pointer-events:none}
+#msg[hidden]{display:none}
+#msg b{display:block;font:400 clamp(24px,7cqw,40px)/1.1 Impact,"Arial Black",sans-serif}
+#msg span{display:block;font-size:clamp(13px,3.6cqw,17px);margin:2px 0 6px}
+#go{pointer-events:auto;background:var(--pale);color:#55170b;padding:0 28px}
+#go:hover{background:#fff}
+.deck{display:grid;grid-template-columns:1fr 1fr 1.7fr;gap:10px}
+.deck button{min-height:56px;display:grid;place-items:center}
+.deck svg{width:26px;height:26px;fill:currentColor}
+#fire{background:#e0245e}#fire:hover{background:#f23a72}
+.keys{text-align:center;margin:0;font-size:14px;color:#4a1206;font-weight:700}
+.opts button{white-space:nowrap;flex:none}
+@media(max-width:500px){h1{font-size:26px;white-space:nowrap}.opts button{padding:0 8px;font-size:14px}header{gap:6px}.opts{gap:6px}}
+@media(hover:none){.keys{display:none}}
+@media(max-height:560px){.deck button{min-height:44px}.keys{display:none}}
+</style></head><body>
+<svg class="scene" viewBox="0 0 1200 800" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
+<defs><linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1d0c3d"/><stop offset="1" stop-color="#a02f73"/></linearGradient><linearGradient id="pl"><stop offset="0" stop-color="#ffd36b"/><stop offset="1" stop-color="#e8573f"/></linearGradient></defs>
+<path fill="url(#sky)" d="M0 0h1200v800H0z"/><g id="stars" fill="#fff0b3"></g>
+<circle cx="170" cy="240" r="110" fill="url(#pl)"/><path d="M20 285Q170 320 325 190Q200 260 20 285" fill="#ffe9ae"/>
+<path d="M0 560Q180 470 330 550T640 530T960 520T1200 560V800H0z" fill="#6a2470"/>
+<path d="M0 650Q220 560 430 650T860 630T1200 640V800H0z" fill="#471a5c"/>
+<path d="M0 730Q300 670 600 725T1200 700V800H0z" fill="#2b1147"/>
+<g fill="#2b1147"><ellipse cx="130" cy="675" rx="70" ry="14"/><ellipse cx="1050" cy="690" rx="85" ry="16"/></g>
+</svg>
+<main class="cab">
+<header><h1>Space Invader</h1><div class="opts"><button id="pause">Pause</button><button id="sound" aria-pressed="true">Sound on</button></div></header>
+<div class="stage"><div class="tube">
+<canvas id="c" width="224" height="248" aria-label="Game screen"></canvas>
+<div class="hud"><span id="score"></span><span id="wave"></span><span id="best"></span></div>
+<div class="life" id="life"></div>
+<div id="msg"><b id="mt"></b><span id="ms"></span><button id="go">Play</button></div>
+</div></div>
+<div class="deck">
+<button id="left" aria-label="Move left"><svg viewBox="0 0 24 24"><path d="M17 3v18L4 12z"/></svg></button>
+<button id="right" aria-label="Move right"><svg viewBox="0 0 24 24"><path d="M7 3v18l13-9z"/></svg></button>
+<button id="fire">Fire</button></div>
+<p class="keys">Arrow keys or A and D to move, Space to fire, P to pause, M for sound</p>
+</main>
+<script>
+{
+const $=id=>document.getElementById(id), W=224, H=248, PY=224, BY=190;
+const g=$('c').getContext('2d');
+// Sprites: left half plus centre column; each row is mirrored when drawn.
+const spr=s=>s.split(' ').map(r=>r+[...r].reverse().join('').slice(1));
+const ART=[
+ [spr('....## ...### ..#### .##.## .##### ...#.# ..#.#. .#.#..'),spr('....## ...### ..#### .##.## .##### ..#..# ...#.. ....#.')],
+ [spr('..#... ...#.. ..#### .##.## ###### #.#### #.#... ...##.'),spr('..#... #..#.. #.#### ###.## ###### .##### ..#... .#....')],
+ [spr('...### .##### ###### ##..## ###### ...#.# ..#..# ##....'),spr('...### .##### ###### ##..## ###### ..##.# .#..## ..#...')]];
+const SHIP=spr('......# .....## .....## .###### ####### ####### ####### #######');
+const UFO=spr('.....### ...##### ..###### .##.##.# ######## ..###..# ...#....');
+const BOOM=spr('.#...# ..#..# #..... .#..## .#..## #..... ..#..# .#...#');
+const SHIELD=Array.from({length:16},(_,y)=>Array.from({length:22},(_,x)=>
+  +(x+y>=4&&21-x+y>=4&&!(y>10&&x>6-(y>12)&&x<15+(y>12)))));
+const TYPE=[0,1,1,2,2], PTS=[30,20,20,10,10];
+let S, best=0, snd=true, keys={l:0,r:0,f:0}, AC;
+try{best=+localStorage.getItem('space-invader-best')||0}catch{}
+
+const fresh=()=>({mode:'title',score:0,lives:3,wave:0,extra:false,x:20,shot:null,bombs:[],fx:[],ufo:null,t:0,dead:0});
+function nextWave(){
+  S.wave++; S.al=[];
+  const top=40+Math.min(S.wave-1,5)*8;
+  for(let r=0;r<5;r++)for(let c=0;c<11;c++)S.al.push({x:26+c*16,y:top+r*14,r});
+  S.dir=1;S.frame=0;S.step=40;S.note=0;S.shot=null;S.bombs=[];S.ufo=null;S.ufoT=900;
+  S.shields=[0,1,2,3].map(i=>({x:29+i*48,c:SHIELD.map(r=>[...r])}));
+}
+function start(){S=fresh();nextWave();S.mode='play';audio();ui()}
+
+function audio(){if(!AC)try{AC=new AudioContext()}catch{} if(AC&&AC.state==='suspended')AC.resume().catch(()=>{})}
+function beep(f0,f1,d,type='square',v=.05){
+  if(!snd||!AC)return;
+  const o=AC.createOscillator(),a=AC.createGain(),t=AC.currentTime;
+  o.type=type;o.frequency.setValueAtTime(f0,t);o.frequency.exponentialRampToValueAtTime(f1,t+d);
+  a.gain.setValueAtTime(v,t);a.gain.exponentialRampToValueAtTime(.001,t+d);
+  o.connect(a).connect(AC.destination);o.start();o.stop(t+d);
+}
+const hit=(ax,ay,aw,ah,bx,by,bw,bh)=>ax<bx+bw&&ax+aw>bx&&ay<by+bh&&ay+ah>by;
+function add(p){
+  S.score+=p;
+  if(!S.extra&&S.score>=1500){S.extra=true;S.lives++;beep(500,1500,.4)}
+  if(S.score>best){best=S.score;try{localStorage.setItem('space-invader-best',best)}catch{}}
+  ui();
+}
+// True if a w*h box touches a shield; blasts a ragged hole when it does.
+function chip(x,y,w,h,R){
+  for(const s of S.shields)for(let j=0;j<16;j++)for(let i=0;i<22;i++)
+    if(s.c[j][i]&&hit(s.x+i,BY+j,1,1,x,y,w,h)){
+      for(let b=-R;b<=R;b++)for(let a=-R;a<=R;a++){
+        const row=s.c[j+b];
+        if(row&&row[i+a]&&a*a+b*b<=R*R+1&&(R<2||Math.random()<.85||!a))row[i+a]=0;
+      }
+      s.c[j][i]=0;return true;
+    }
+  return false;
+}
+function scrape(a){for(const s of S.shields)for(let j=0;j<16;j++)for(let i=0;i<22;i++)
+  if(s.c[j][i]&&hit(s.x+i,BY+j,1,1,a.x,a.y,11,8))s.c[j][i]=0}
+function die(){S.fx.push({x:S.x+1,y:PY,t:50});S.lives--;S.dead=80;S.shot=null;S.bombs=[];beep(300,40,.7,'sawtooth',.08);ui()}
+function over(){S.mode='over';beep(220,30,1.2,'sawtooth',.08);ui()}
+
+function tick(){
+  if(S.mode!=='play')return;
+  S.t++;
+  S.fx=S.fx.filter(f=>--f.t>0);
+  if(S.dead){if(--S.dead===0){if(S.lives<=0)return over();S.x=20}return}
+  S.x=Math.max(6,Math.min(W-19,S.x+(keys.r-keys.l)*1.5));
+  if(keys.f&&!S.shot){S.shot={x:Math.round(S.x)+6,y:PY-4};beep(900,200,.15)}
+  // Formation: the fewer left, the faster they march.
+  if(--S.step<=0){
+    if(S.al.some(a=>S.dir>0?a.x>W-11-8:a.x<8)){S.dir=-S.dir;for(const a of S.al)a.y+=8}
+    else for(const a of S.al)a.x+=2*S.dir;
+    S.frame^=1;S.step=Math.max(2,Math.round(S.al.length*.7)-(S.wave-1)*2);
+    const n=[92,82,73,65][S.note++%4];beep(n,n*.8,.09,'square',.06);
+    for(const a of S.al)if(a.y>BY-8)scrape(a);
+    if(S.al.some(a=>a.y+8>=PY)){S.lives=0;S.fx.push({x:S.x+1,y:PY,t:60});return over()}
+  }
+  // Saucer
+  if(S.ufo){S.ufo.x+=S.ufo.v;if(S.t%12===0)beep(700,900,.1,'sine',.03);if(S.ufo.x<-16||S.ufo.x>W)S.ufo=null}
+  else if(--S.ufoT<=0){const v=Math.random()<.5?.6:-.6;S.ufo={x:v>0?-15:W,v};S.ufoT=1100+Math.random()*500}
+  // Player shot
+  const p=S.shot;
+  if(p){
+    p.y-=4;
+    const a=S.al.findIndex(a=>hit(p.x,p.y,1,5,a.x,a.y,11,8));
+    if(a>=0){const q=S.al.splice(a,1)[0];S.fx.push({x:q.x,y:q.y,t:14});S.shot=null;beep(400,90,.18,'sawtooth');add(PTS[q.r])}
+    else if(S.ufo&&hit(p.x,p.y,1,5,S.ufo.x,20,15,7)){
+      const pts=[50,100,150,300][Math.random()*4|0];S.fx.push({x:S.ufo.x,y:20,t:50,txt:pts});S.ufo=null;S.shot=null;beep(1200,150,.5);add(pts)}
+    else{
+      const b=S.bombs.findIndex(b=>hit(p.x-1,p.y,3,5,b.x-1,b.y,3,6));
+      if(b>=0){S.bombs.splice(b,1);S.shot=null}
+      else if(p.y<14||chip(p.x,p.y,1,5,2))S.shot=null;
+    }
+  }
+  // Bombs fall from the lowest alien in a random column
+  if(S.bombs.length<3&&S.al.length&&Math.random()<.016+S.wave*.004){
+    const a=S.al[Math.random()*S.al.length|0];
+    const low=S.al.filter(o=>o.x===a.x).sort((m,n)=>n.y-m.y)[0];
+    S.bombs.push({x:low.x+5,y:low.y+8});
+  }
+  const v=1.2+Math.min(S.wave,8)*.1;
+  for(const b of [...S.bombs]){
+    b.y+=v;
+    if(hit(b.x-1,b.y,3,6,S.x+1,PY+2,11,6)){die();break}
+    if(b.y>234||chip(b.x-1,b.y,3,6,2))S.bombs.splice(S.bombs.indexOf(b),1);
+  }
+  if(!S.al.length&&!S.dead){beep(400,1200,.4);nextWave();ui()}
+}
+
+function put(m,x,y){x=Math.round(x);y=Math.round(y);m.forEach((r,j)=>{for(let i=0;i<r.length;i++)if(r[i]==='#')g.fillRect(x+i,y+j,1,1)})}
+const GEL=[[0,34,'#ff5c8f'],[34,62,'#ffe066'],[62,94,'#6fe3ff'],[94,184,'#ffffff'],[184,248,'#5fff8a']];
+function draw(){
+  g.globalCompositeOperation='source-over';
+  g.fillStyle='#000';g.fillRect(0,0,W,H);
+  g.fillStyle='#4b4266';for(let i=0;i<46;i++)g.fillRect(i*97%W,14+i*61%205,1,1);
+  g.fillStyle='#fff';
+  for(const a of S.al)put(ART[TYPE[a.r]][S.frame],a.x,a.y);
+  for(const s of S.shields)s.c.forEach((r,j)=>r.forEach((v,i)=>{if(v)g.fillRect(s.x+i,BY+j,1,1)}));
+  if(!S.dead&&S.mode!=='over')put(SHIP,S.x,PY);
+  if(S.ufo)put(UFO,S.ufo.x,20);
+  if(S.shot)g.fillRect(S.shot.x,S.shot.y,1,5);
+  for(const b of S.bombs)for(let j=0;j<6;j++)g.fillRect(Math.round(b.x)+[0,1,0,-1][(j+(S.t>>3))%4],Math.round(b.y)+j,1,1);
+  for(const f of S.fx)if(f.txt){g.font='bold 10px sans-serif';g.fillText(f.txt,f.x,28)}else put(BOOM,f.x,f.y);
+  g.fillRect(0,235,W,1);
+  g.globalCompositeOperation='multiply';
+  for(const [a,b,c] of GEL){g.fillStyle=c;g.fillRect(0,a,W,b-a)}
+}
+function ui(){
+  $('score').textContent='Score '+S.score;$('wave').textContent='Wave '+S.wave;$('best').textContent='Best '+best;
+  $('life').textContent='Lives '+Math.max(0,S.lives);
+  const m={title:['Defend the moon','Press Space or tap Play','Play'],paused:['Paused','Press P to carry on','Resume'],
+    over:['Game over','You scored '+S.score+' and reached wave '+S.wave,'Play again']}[S.mode];
+  $('msg').hidden=!m;
+  if(m){$('mt').textContent=m[0];$('ms').textContent=m[1];$('go').textContent=m[2]}
+  $('pause').textContent=S.mode==='paused'?'Resume':'Pause';
+  $('pause').disabled=S.mode==='title'||S.mode==='over';
+}
+function pause(){if(S.mode==='play')S.mode='paused';else if(S.mode==='paused'){S.mode='play';audio()}ui()}
+function mute(){snd=!snd;$('sound').textContent=snd?'Sound on':'Sound off';$('sound').setAttribute('aria-pressed',snd)}
+function go(){S.mode==='paused'?pause():S.mode!=='play'&&start()}
+
+const MAP={ArrowLeft:'l',KeyA:'l',ArrowRight:'r',KeyD:'r',Space:'f'};
+addEventListener('keydown',e=>{
+  if(e.ctrlKey||e.metaKey||e.altKey)return;
+  const onButton=e.target.tagName==='BUTTON'&&(e.code==='Space'||e.code==='Enter');
+  if(onButton)return;
+  const k=MAP[e.code];
+  if(k){keys[k]=1;e.preventDefault()}
+  if(e.repeat)return;
+  if(e.code==='Space'||e.code==='Enter')go();
+  if(e.code==='KeyP'||e.code==='Escape')pause();
+  if(e.code==='KeyM')mute();
+});
+addEventListener('keyup',e=>{const k=MAP[e.code];if(k)keys[k]=0});
+const release=()=>{keys={l:0,r:0,f:0};if(S&&S.mode==='play')pause()};
+addEventListener('blur',release);
+document.addEventListener('visibilitychange',()=>{if(document.hidden)release()});
+for(const [id,k] of [['left','l'],['right','r'],['fire','f']]){
+  const b=$(id);
+  b.addEventListener('pointerdown',e=>{e.preventDefault();try{b.setPointerCapture(e.pointerId)}catch{}keys[k]=1;if(k==='f')go()});
+  for(const t of ['pointerup','pointercancel','lostpointercapture'])b.addEventListener(t,()=>keys[k]=0);
+  b.addEventListener('contextmenu',e=>e.preventDefault());
+}
+for(const [id,f] of [['pause',pause],['sound',mute],['go',go]])$(id).addEventListener('click',()=>{f();$(id).blur()});
+
+$('stars').innerHTML=Array.from({length:90},(_,i)=>`<circle cx="${i*317%1200}" cy="${i*173%540}" r="${1+i%3*.6}"/>`).join('');
+
+let last=0,acc=0;
+function loop(now){
+  acc+=Math.min(100,now-last);last=now;
+  while(acc>=1000/60){tick();acc-=1000/60}
+  draw();requestAnimationFrame(loop);
+}
+function boot(d){
+  if(d&&d.al){S=d;if(S.mode==='play')S.mode='paused'}
+  else{S=fresh();nextWave();S.x=96;S.shot={x:118,y:132}; // posed for the title screen
+    S.al=S.al.filter((a,i)=>![38,49,50].includes(i));S.ufo={x:160,v:0}}
+  ui();requestAnimationFrame(t=>{last=t;loop(t)});
+}
+const hot=window.claude&&window.claude.hot;
+if(hot&&hot.snapshot)hot.snapshot(()=>S);
+if(hot&&hot.ready)hot.ready(boot);else boot(hot&&hot.data);
+}
+</script>
+</body></html>
